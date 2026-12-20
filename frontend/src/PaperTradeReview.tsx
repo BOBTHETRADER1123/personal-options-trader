@@ -5,8 +5,9 @@ import { Badge, Help, Modal } from './components';
 import type { Row } from './components';
 import { brokerMarginValue, breakevenText, riskWarnings } from './tradeMath';
 import MarginBreakdown from './MarginBreakdown';
+import { PlanFields } from './TradePlanPanel';
 
-export default function PaperTradeReview({review,addingTo,busy,onClose,onRefresh,onConfirm}:{review:Row;addingTo:boolean;busy:boolean;onClose:()=>void;onRefresh:()=>void;onConfirm:()=>void}){
+export default function PaperTradeReview({review,addingTo,busy,onClose,onRefresh,onConfirm,planDraft={},onPlanChange}:{review:Row;addingTo:boolean;busy:boolean;onClose:()=>void;onRefresh:()=>void;onConfirm:()=>void;planDraft?:Row;onPlanChange?:(value:Row)=>void}){
  const [acknowledged,setAcknowledged]=useState(false);
  const previews:Row[]=review.previews||[],risk=review.analysis||{};
  const caution=previews.some(item=>item.wideSpread||item.fallbackToLtp);
@@ -23,6 +24,7 @@ export default function PaperTradeReview({review,addingTo,busy,onClose,onRefresh
   <div className="review-overview"><div><span>Breakevens after estimated charges</span><strong>{risk.supported===false?'Unavailable':breakevenText(risk.breakevens,risk.breakeven_intervals,value=>num(value,2))}</strong></div></div>
   {riskWarnings(risk).map((warning:Row|string,index:number)=><Help key={index}>{typeof warning==='string'?warning:warning.message||'Check premium consistency and source timestamps.'}</Help>)}
   <Help>{risk.supported===false?`${risk.reason} `:''}Expiry payoff includes the displayed estimated entry charges and any already recorded charges; future exit charges are not assumed. Pending limits have no entry fill or charges yet. {review.demo?'Sample quotes and fills are synthetic.':'Quotes are checked again before confirmation. A material price change opens an updated review.'} Expiry loss is not broker margin. Final paper fills use the latest available broker quote and configured assumptions; these estimates are not guaranteed prices. No real broker order is sent.</Help>
+  {!addingTo&&onPlanChange&&<details className="research-panel"><summary>Optional trade plan</summary><Help>Notes only. Targets and loss amounts do not trigger exits. Notes are saved separately after the confirmed paper trade.</Help><PlanFields value={planDraft} onChange={onPlanChange} disabled={busy}/></details>}
   <div className="modal-actions"><button className="btn secondary" onClick={onClose} disabled={busy}>Back to strategy</button><button className="btn primary" onClick={onConfirm} disabled={busy||(caution&&!acknowledged)}>{busy?<Loader2 className="spin" size={16}/>:<Check size={16}/>}Confirm paper {addingTo?'leg':'trade'}</button></div>
  </Modal>;
 }

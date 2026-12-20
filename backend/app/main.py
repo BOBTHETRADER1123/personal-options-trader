@@ -37,7 +37,7 @@ from .stocks import NSE_CASH, StockMaster
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
-from . import broker_setup, watchlists
+from . import broker_setup, watchlists, research
 
 from .log_safety import install as install_safe_logs
 install_safe_logs()
@@ -1293,6 +1293,16 @@ app.include_router(router_companion)
 from . import option_chain
 option_chain.configure(write_lock,refresh_selected_feeds)
 app.include_router(option_chain.router)
+
+# Additive research tools never enter the execution or recorder paths.
+from . import trade_plans, strategy_templates, analytics
+trade_plans.configure(write_lock)
+strategy_templates.configure(write_lock)
+analytics.configure(can_work=lambda:not write_lock.locked(),rate_limit=rate_limit)
+app.include_router(trade_plans.router)
+app.include_router(strategy_templates.router)
+app.include_router(analytics.router,dependencies=[Depends(require_session)])
+app.include_router(research.router)
 
 # The built PWA can be opened with one Windows backend process. API routes above
 # always take precedence and are never caught by the SPA fallback.

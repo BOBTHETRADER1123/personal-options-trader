@@ -31,7 +31,7 @@ from .instruments import contract_master_status
 from .scheduler import ExchangeCalendar
 
 BROKERS={'kotak':'Kotak Neo'}
-DEFAULT_SETTINGS={'brokerage_per_order':20.0,'charges_percent':0.05,'slippage_bps':0.0,'fill_basis':'bid_ask','logging_mode':'full_history','recording_policy_version':3,'preferred_feed':'broker','stale_after_seconds':10,'demo_mode':True,'paper_capital':1000000.0,'unlimited_paper_buying_power':False,'trade_count_definition':'strategies','delete_after_local_save':False,'auto_delete_online':False}
+DEFAULT_SETTINGS={'brokerage_per_order':20.0,'charges_percent':0.05,'slippage_bps':0.0,'fill_basis':'bid_ask','logging_mode':'full_history','recording_policy_version':3,'preferred_feed':'broker','stale_after_seconds':10,'demo_mode':True,'paper_capital':1000000.0,'unlimited_paper_buying_power':False,'trade_count_definition':'strategies','delete_after_local_save':False,'auto_delete_online':False,'risk_max_loss_per_trade':None,'risk_daily_loss_limit':None,'risk_max_margin_used':None}
 catalog = None
 log=logging.getLogger(__name__)
 _caches=weakref.WeakKeyDictionary()
@@ -140,6 +140,30 @@ def update_settings(db, changes):
     _cache(db)['settings']=copy.deepcopy(settings)
     db.add(Event(trade_id='SETTINGS',kind='configuration_change',data={'changes':changes},timestamp=iso_now()))
     return settings
+
+def risk_warning_state(trades, settings, today_pnl=None):
+    """Return warning-only risk-limit state; never blocks or changes a trade."""
+    max_loss_limit=settings.get('risk_max_loss_per_trade')
+    daily_limit=settings.get('risk_daily_loss_limit')
+    margin_limit=settings.get('risk_max_margin_used')
+    warnings=[]
+    breached=[]
+    active=[trade for trade in trades if trade.get('status') in ('open','pending')]
+    if isinstance(max_loss_limit,(int,float)) and max_loss_limit>0:
+        for trade in active:
+            risk=trade.get('risk') or {}
+            maximum=risk.get('max_loss')
+            if risk.get('loss_unlimited'):
+                breached.append({'trade_id':trade.get('id'),'reason':'unlimited_theoretical_loss'})
+            elif isinstance(maximum,(int,float)) and maximum>max_loss_limit:
+                breached.append({'trade_id':trade.get('id'),'reason':'max_loss_per_trade','value':round(float(maximum),2),'limit':float(max_loss_limit)})
+        if breached:warnings.append('One or more active trades exceed the warning loss limit or have unlimited theoretical loss.')
+    if isinstance(daily_limit,(int,float)) and daily_limit>0 and isinstance(today_pnl,(int,float)) and today_pnl < -daily_limit:
+        breached.append({'reason':'daily_loss_limit','value':round(abs(float(today_pnl)),2),'limit':float(daily_limit)})
+        warnings.append('Today’s recorded P&L is beyond the warning daily-loss limit.')
+    if isinstance(margin_limit,(int,float)) and margin_limit>0 and active:
+        warnings.append('Broker margin is unavailable, so the margin-used warning cannot be measured.')
+    return {'mode':'warning_only','limits':{'max_loss_per_trade':max_loss_limit,'daily_loss_limit':daily_limit,'max_margin_used':margin_limit},'warnings':warnings,'breaches':breached,'margin_status':'unavailable' if active else 'not_required'}
 
 def ident(prefix):return f'{prefix}_{uuid.uuid4().hex[:16]}'
 
@@ -1198,6 +1222,7 @@ def dashboard(db,statuses=None):
                 if prior_value is None:daily_complete=False
         today_pnl+=trade['net_pnl']-baseline
     summary={'net_pnl':round(sum(t['net_pnl'] for t in trades),2),'total_pnl':round(sum(t['net_pnl'] for t in trades),2),'realized_pnl':round(sum(t['realized_pnl'] for t in trades),2),'unrealized_pnl':round(sum(t['unrealized_pnl'] for t in trades),2),'today_pnl':round(today_pnl,2),'today_pnl_complete':daily_complete,'charges':round(sum(t['charges'] for t in trades),2),'active_trades':len(open_trades),'active_positions':sum(sum(l['open_lots']>0 for l in t['legs']) for t in trades),'margin_estimate':None if open_trades else 0,'broker_margin_status':'unavailable' if open_trades else 'not_required','paper_capital':settings['paper_capital'],'available_paper_capital':None if open_trades else settings['paper_capital'],'paper_cash_reserved':round(sum(t.get('paper_cash_reserve',0) for t in open_trades),2),'available_paper_cash_capital':round(settings['paper_capital']-sum(t.get('paper_cash_reserve',0) for t in open_trades),2),'paper_capital_check':'premium_cash_only'}
+    summary['risk_limits']=risk_warning_state(trades,settings,summary['today_pnl'])
     if any(t.get('instrument_type')=='stock' for t in open_trades):
         summary['paper_capital_check']='known_cash_costs'
     trade_counts={'strategies':len({t.get('strategy_id') or t.get('action_id') or t['id'] for t in trades}),'executions':len(trades),'active_strategies':len({t.get('strategy_id') or t.get('action_id') or t['id'] for t in open_trades}),'closed_executions':sum(t['status']=='closed' for t in trades),'definition':settings.get('trade_count_definition','strategies')}

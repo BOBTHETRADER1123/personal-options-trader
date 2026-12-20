@@ -32,7 +32,7 @@ function SummaryCard({ label, value, note, description, tone = 'neutral' }: {
   </div>;
 }
 
-export default function OptionChainSummary({ summary, selected, trades, mode, broker }: Props) {
+export default function OptionChainSummary({ summary, rows, selected, trades, mode, broker }: Props) {
   const symbol = identity(selected?.symbol);
   const exchange = identity(selected?.exchange);
   const scopeReady = Boolean(symbol && exchange);
@@ -91,6 +91,21 @@ export default function OptionChainSummary({ summary, selected, trades, mode, br
   ];
   const premiumDirection = account.premium === null ? 'Unavailable from loaded records'
     : `${account.premium > 0 ? 'received' : account.premium < 0 ? 'paid' : 'No net premium'} · futures excluded`;
+  const atm = useMemo(() => rows.find((row: Row) => row.atm) || null, [rows]);
+  const expectedMove = useMemo(() => {
+    const call = atm?.ce?.ltp, put = atm?.pe?.ltp;
+    return suppliedNumber(call) && suppliedNumber(put) && call >= 0 && put >= 0 ? call + put : null;
+  }, [atm]);
+  const reference = suppliedNumber(summary.spot) ? Number(summary.spot)
+    : suppliedNumber(summary.atm_price) ? Number(summary.atm_price) : null;
+  const liquidity = useMemo(() => {
+    const legs = [atm?.ce, atm?.pe].filter(Boolean) as Row[];
+    if (legs.length !== 2 || legs.some(leg => !suppliedNumber(leg.bid) || !suppliedNumber(leg.ask) || !suppliedNumber(leg.ltp))) return null;
+    const spreadRatio = legs.reduce((total, leg) => total + Math.max(0, Number(leg.ask) - Number(leg.bid)) / Math.max(Number(leg.ltp), 0.01), 0) / legs.length;
+    const spreadScore = Math.max(0, Math.min(60, 60 * (1 - spreadRatio / 0.05)));
+    const dataScore = legs.reduce((score, leg) => score + (suppliedNumber(leg.oi) ? 10 : 0) + (suppliedNumber(leg.volume) ? 10 : 0), 0);
+    return Math.round(Math.max(0, Math.min(100, spreadScore + dataScore)));
+  }, [atm]);
 
   return <div className="oc-reference-summary">
     <section className="ocs-metrics" aria-label="Option chain metrics">
@@ -98,6 +113,12 @@ export default function OptionChainSummary({ summary, selected, trades, mode, br
         note={metric.value === '—' ? 'Unavailable from source' : undefined} />)}
       {['Max pain', 'Resistance', 'Support'].map(label => <SummaryCard key={label} label={label} value="—"
         note="Not supplied by broker" description="Not supplied by broker" />)}
+      <SummaryCard label="Expected move" value={expectedMove === null || reference === null ? '—' : `±${num(expectedMove)}`}
+        note={expectedMove === null || reference === null ? 'ATM call + put unavailable' : `Estimated ATM straddle range ${num(reference - expectedMove)}–${num(reference + expectedMove)}`}
+        description="Derived from the supplied ATM call and put LTP. It is not a forecast or a verified exchange range." />
+      <SummaryCard label="ATM liquidity" value={liquidity === null ? '—' : `${liquidity}/100`}
+        note={liquidity === null ? 'Bid/ask, OI and volume unavailable' : 'Derived score · not an exchange rating'}
+        description="A transparent display score using ATM spread, open interest and volume when supplied by Kotak Neo." />
     </section>
     <section className="ocs-paper-account" aria-label="Selected underlying paper account">
       <p className="ocs-scope">Selected underlying · loaded paper records

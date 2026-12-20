@@ -28,10 +28,25 @@ Website: [Personal Options Trader](https://personal-options-trader.vercel.app/).
 - Daily backend-generated XLSX, separate worksheets per broker trade, continued trade IDs across dates, large-file splitting, CSV.gz supplements and checksums.
 - Durable approximately five-second Google Sheets batches, verification before cursor advancement, upload retries and explicitly confirmed daily cloud cleanup. Google OAuth must be configured and authorized before these uploads work.
 - Container CPU/RAM, persistent-storage and queue monitoring. Dashboard/log alerts do not imply external email/SMS is configured.
+- Read-only research views: weekly review, evidence/sample-size warnings, timestamp-based behaviour patterns, charge stress scenarios, portfolio exposure and bounded one-second replay/simulation API responses. These views never change fills, P&L or stored records; missing broker Greeks, IV history and turnover-based slippage remain explicitly unavailable.
+- The Combined Analytics page also offers a bounded closed-trade CSV analysis pack. The dashboard shows upcoming contract expiries from retained Kotak contracts and an owner-verified event calendar; it never guesses holidays or release dates. The option chain labels its ATM straddle expected-move band and liquidity score as derived estimates, never as exchange or broker guarantees.
+- Optional warning-only limits for maximum loss per trade, daily loss and margin-used. They never block a paper order or close a position, and broker margin remains unavailable unless a verified basket source is present.
 - Optional automatic archiving at 12 GiB: fresh verification of complete older daily Google archives before bounded local snapshot cleanup, with continuity anchors, active state and retained export files preserved. SQLite freed pages are reused; this does not clear the database.
 - Google account changes retain old remote files and previous synchronization metadata, then use new account-bound destinations. Google consent and live upload verification remain required.
 
 Mocked tests are not proof of authenticated broker connectivity or a successful Google account connection. No live broker integration is marked passed until the owner's permitted credentials have actually been tested. Sample mode is explicitly synthetic and must not be mistaken for live prices.
+
+### Roadmap status
+
+| Area | Status | Important limitation |
+| --- | --- | --- |
+| Glossary, health/status views, dashboard/Today view, expiries | Implemented | Event dates are empty until an owner verifies the official source. |
+| Trade plans, reviews, templates and bounded analytics | Implemented | Results describe recorded closed trades; they are not advice. |
+| Payoff/risk labels, warning-only limits and option-chain derived indicators | Implemented | Greeks/IV/margin are unavailable when Kotak does not supply verified values. |
+| Replay, read-only exit simulation and in-app notifications | Implemented | Replay never interpolates missing seconds or changes a trade. |
+| Evidence, behaviour patterns, cost stress, portfolio exposure, CSV pack | Implemented | Slippage stress is unavailable when turnover was not stored; exposure is derived. |
+| IV history, intraday OI/PCR history, P&L attribution and practice ledger | Explicitly unavailable/deferred | The current feed/journal does not contain the verified source fields required. |
+| Authenticated Kotak and unattended Google acceptance | Needs owner/live verification | Automated tests use mocks and cannot prove provider connectivity. |
 
 ## Development and recovery
 

@@ -64,6 +64,9 @@ class SettingsInput(StrictModel):
     auto_delete_online: bool | None = None
     unlimited_paper_buying_power: bool | None = None
     paper_capital: float | None = Field(default=None,ge=0,le=1e12)
+    risk_max_loss_per_trade: float | None = Field(default=None,ge=0,le=1e12)
+    risk_daily_loss_limit: float | None = Field(default=None,ge=0,le=1e12)
+    risk_max_margin_used: float | None = Field(default=None,ge=0,le=1e12)
 
 class RiskLegInput(BaseModel):
     model_config=ConfigDict(extra='allow',allow_inf_nan=False)
